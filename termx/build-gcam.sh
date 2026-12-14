@@ -264,7 +264,16 @@ fi
 
 cd "$OUT"
 rm -f GCam.ipa
-zip -qr9y GCam.ipa Payload
+python3 - <<'PYEOF'
+import zipfile, os
+# Stored: payloads already compressed. Python zip64: Info-ZIP hits
+# quota errors writing a >1GB archive here.
+with zipfile.ZipFile("GCam.ipa", "w", zipfile.ZIP_STORED, allowZip64=True) as z:
+    for root, dirs, files in os.walk("Payload"):
+        for name in files:
+            path = os.path.join(root, name)
+            z.write(path, path)
+PYEOF
 ls -lh GCam.ipa
 
 # Post-build verification: the build must prove what it made, not
