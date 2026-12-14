@@ -142,9 +142,9 @@ echo "== unmount, shrink, gzip =="
 cleanup
 trap - EXIT
 e2fsck -fy "$IMG" || true
-# Shrink to used + ~256MiB headroom for logs/APK state, 4MiB aligned.
+# Shrink to used + 64MiB headroom for logs/APK state, 4MiB aligned.
 USED_KB="$(dumpe2fs -h "$IMG" 2>/dev/null | awk -F: '/Block count/{bc=$2} /Free blocks/{fb=$2} /Block size/{bs=$2} END{print (bc-fb)*bs/1024}')"
-TARGET_KB=$(( (USED_KB + 262144 + 4095) / 4096 * 4096 ))
+TARGET_KB=$(( (USED_KB + 65536 + 4095) / 4096 * 4096 ))
 echo "used ${USED_KB}KiB, target ${TARGET_KB}KiB"
 if ! resize2fs "$IMG" "${TARGET_KB}K"; then
 	echo "target below resize minimum, shrinking to minimum + headroom"
@@ -155,13 +155,16 @@ if ! resize2fs "$IMG" "${TARGET_KB}K"; then
 	BLOCKS="$(dumpe2fs -h "$IMG" 2>/dev/null | awk -F: '/Block count/{print $2}' | tr -d ' ')"
 	BS="$(dumpe2fs -h "$IMG" 2>/dev/null | awk -F: '/Block size/{print $2}' | tr -d ' ')"
 	MIN_BYTES=$((BLOCKS * BS))
-	TARGET_KB=$(( (MIN_BYTES / 1024 + 262144 + 4095) / 4096 * 4096 ))
+	TARGET_KB=$(( (MIN_BYTES / 1024 + 65536 + 4095) / 4096 * 4096 ))
 	echo "minimum ${MIN_BYTES} bytes, target ${TARGET_KB}KiB"
 	truncate -s "${TARGET_KB}K" "$IMG"
 	resize2fs "$IMG"
 fi
 truncate -s "${TARGET_KB}K" "$IMG"
 ls -lh "$IMG"
+# Zero free blocks so deleted package data does not bloat the gz.
+e2fsck -fy "$IMG" || true
+zerofree "$IMG" || echo "zerofree unavailable, gz will carry free-block data"
 gzip -9 -c "$IMG" > "$OUT/gcam-rootfs.ext4.gz"
 (cd "$OUT" && sha256sum gcam-rootfs.ext4.gz > gcam-rootfs.ext4.gz.sha256)
 sha256sum "$IMG" | tee "$OUT/gcam-rootfs.ext4.sha256"
