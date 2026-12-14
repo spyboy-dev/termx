@@ -6,6 +6,9 @@
 #import "GuestInstall.h"
 #import "KernEngine.h"
 #import "TXBackgroundKeepAlive.h"
+#ifdef GCAM_VARIANT
+#import <AVFoundation/AVFoundation.h>
+#endif
 
 @implementation AppDelegate
 
@@ -20,6 +23,15 @@
     // The background keep-alive restores its persisted switch here,
     // so it runs even when the About screen is never opened.
     [[TXBackgroundKeepAlive shared] reconcile];
+#ifdef GCAM_VARIANT
+    // The runtime never asks for camera access; the app must, before
+    // the guest boots with live cameras. Ask at launch, while the
+    // guest image installs and boots.
+    [AVCaptureDevice requestAccessForMediaType:AVMediaTypeVideo
+        completionHandler:^(BOOL granted) {
+            TXLogEngine(@"Camera access %@", granted ? @"granted" : @"refused");
+        }];
+#endif
     return YES;
 }
 

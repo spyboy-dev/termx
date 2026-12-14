@@ -2299,6 +2299,21 @@ static uint32_t TXComputeGuestMemoryMiB(void) {
     boot.overlay_path = _dataDiskPath.UTF8String;
     boot.session_record_path = _sessionRecordPath.UTF8String; // set by the pre-flight
     boot.use_jit = 0; // gadget (interpreter) engine: no JIT, no debugger
+#ifdef GCAM_VARIANT
+    // Live cameras for the guest: the runtime presents the iPhone
+    // cameras as the virtio camera device (V4L2 nodes in the guest)
+    // only when the app states live, and the app asks the system
+    // for camera access at launch (AppDelegate). Calibration data
+    // lives outside the guest disks so RAW colour data survives
+    // image updates.
+    boot.android_camera_mode = KERNARIUM_RUNTIME_ANDROID_CAMERA_LIVE;
+    NSString* calibrationDir = [NSSearchPathForDirectoriesInDomains(
+        NSDocumentDirectory, NSUserDomainMask, YES).firstObject
+        stringByAppendingPathComponent:@"gcam-calibration"];
+    [[NSFileManager defaultManager] createDirectoryAtPath:calibrationDir
+        withIntermediateDirectories:YES attributes:nil error:nil];
+    boot.android_camera_calibration_path = calibrationDir.UTF8String;
+#endif
     // The boot struct's C strings must stay valid until run() returns,
     // on the run's own thread: copy them into buffers this boot owns,
     // so no NSString UTF8String lifetime question can remain. The
@@ -2307,8 +2322,15 @@ static uint32_t TXComputeGuestMemoryMiB(void) {
     char* bootRootfs = boot.rootfs_path ? strdup(boot.rootfs_path) : NULL;
     char* bootOverlay = boot.overlay_path ? strdup(boot.overlay_path) : NULL;
     char* bootSession = boot.session_record_path ? strdup(boot.session_record_path) : NULL;
+#ifdef GCAM_VARIANT
+    char* bootCalibration = boot.android_camera_calibration_path
+        ? strdup(boot.android_camera_calibration_path) : NULL;
+#endif
     if (!bootRootfs || !bootOverlay || (boot.session_record_path && !bootSession)) {
         free(bootRootfs); free(bootOverlay); free(bootSession);
+#ifdef GCAM_VARIANT
+        free(bootCalibration);
+#endif
         self.bootPhase = TXBootPhaseFailed;
         self.failedStep = TXBootStepKernel;
         self.state = TermXStateFailed;
@@ -2318,6 +2340,9 @@ static uint32_t TXComputeGuestMemoryMiB(void) {
     boot.rootfs_path = bootRootfs;
     boot.overlay_path = bootOverlay;
     boot.session_record_path = bootSession;
+#ifdef GCAM_VARIANT
+    boot.android_camera_calibration_path = bootCalibration;
+#endif
     self.bootPhase = TXBootPhaseKernel;
     self.state = TermXStateBooting;
     self.statusText = @"Booting Debian…";
@@ -2332,6 +2357,9 @@ static uint32_t TXComputeGuestMemoryMiB(void) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         int result = self->_api->run(view, &boot);
         free(bootRootfs); free(bootOverlay); free(bootSession);
+#ifdef GCAM_VARIANT
+        free(bootCalibration);
+#endif
         self->_running = NO;
         [self cancelBootWatchdog];
         if (self.state == TermXStateFailed) {

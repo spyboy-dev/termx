@@ -10,6 +10,9 @@
 #import "TXTheme.h"
 #import "TXUSBProbe.h"
 #import "TerminalViewController.h"
+#ifdef GCAM_VARIANT
+#import "TXGCamViewController.h"
+#endif
 #import <CoreText/CoreText.h>
 #import <MetalKit/MetalKit.h>
 #import <QuartzCore/QuartzCore.h>
@@ -2138,11 +2141,19 @@ typedef NS_ENUM(NSInteger, TXStartupRowState) {
     // manual card tap must not leave it set for a later Log
     // close to fire on.
     [KernEngine shared].flow.presentAfterLogCloses = NO;
+#ifdef GCAM_VARIANT
+    (void)clearScreen;
+    TXGCamViewController *panel = [[TXGCamViewController alloc] init];
+    panel.modalPresentationStyle = UIModalPresentationFullScreen;
+    panel.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
+    [self presentViewController:panel animated:YES completion:nil];
+#else
     TerminalViewController *terminal = [[TerminalViewController alloc] init];
     terminal.clearScreenOnBoot = clearScreen;
     terminal.modalPresentationStyle = UIModalPresentationFullScreen;
     terminal.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
     [self presentViewController:terminal animated:YES completion:nil];
+#endif
 }
 
 // Cancel the in-progress download: stopGuest cancels it (the
