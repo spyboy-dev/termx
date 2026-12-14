@@ -361,8 +361,8 @@ with open(sys.argv[1], 'rb') as f:
 bid = info.get('CFBundleIdentifier')
 ver = info.get('CFBundleShortVersionString')
 build = info.get('CFBundleVersion')
-if bid != 'app.termx.ios':
-    sys.exit('ERROR: bundle id is %r, expected app.termx.ios' % bid)
+if bid != 'dev.spyboy.gcam':
+    sys.exit('ERROR: bundle id is %r, expected dev.spyboy.gcam' % bid)
 if not ver or not build:
     sys.exit('ERROR: Info.plist has no version/build')
 print('   bundle %s version %s (%s)' % (bid, ver, build))
