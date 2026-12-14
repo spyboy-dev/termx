@@ -143,6 +143,15 @@ EOF2
 echo "bundled image: $GCAM_ROOTFS_GZ gz sha256 $GCAM_GZ_SHA ext4 $GCAM_EXT4_SIZE bytes"
 mkdir -p "$APP"
 cp "$GCAM_ROOTFS_GZ" "$APP/gcam-rootfs.ext4.gz"
+# Bundled GCam APK: user-supplied file, private staging only, never
+# committed. Absent file = import slot only, build still succeeds.
+GCAM_APK="${GCAM_APK:-$HOME/workspace/gcam-ios/private-staging/pixel-camera-11.3.apk}"
+if [ -f "$GCAM_APK" ]; then
+  cp "$GCAM_APK" "$APP/pixel-camera.apk"
+  echo "bundled GCam APK: $GCAM_APK ($(stat -c%s "$GCAM_APK") bytes, sha256 $(sha256sum "$GCAM_APK" | cut -d' ' -f1))"
+else
+  echo "WARNING: no bundled GCam APK at $GCAM_APK; import slot only" >&2
+fi
 
 echo "== compile"
 for f in main AppDelegate TerminalViewController KernEngine GuestInstall TXCrashLog TXLog TXLogViewController TXStartupViewController TXStartupShaderView TXAboutViewController TXGuestFlow TXLocalhostProxy TXGhosttyView TXBackgroundKeepAlive TXStikJITCoordinator TXStikJITTransport TXPairingStore TXLoopbackProbe TXOnDevicePairing TXTerminalSessionManager TXTerminalShortcut TXShortcutsViewController TXSettingsViewController TXJITDetailViewController TXGhosttyConfigViewController TXTerminalTheme TXLocalhostDetailViewController TXOpenURLSheetViewController TXQRCodeViewController TXHaptics TXUSBProbe TXGCamViewController; do

@@ -18,6 +18,7 @@ static NSString* const kAgentBase = @"http://127.0.0.1:8080";
 @property (nonatomic, strong) UILabel* statusLabel;
 @property (nonatomic, strong) NSTimer* pollTimer;
 @property (nonatomic, copy) NSString* lastLog;
+@property (nonatomic) BOOL bundledApkSent;
 @end
 
 @implementation TXGCamViewController
@@ -78,11 +79,37 @@ static NSString* const kAgentBase = @"http://127.0.0.1:8080";
     self.pollTimer = nil;
 }
 
+// Bundled GCam APK (inside the IPA, nothing external): once the
+// guest agent answers, send it over and the agent launches it.
+// Sent once per app run; the agent keeps it in the guest.
+- (void)sendBundledApkIfNeeded {
+    if (self.bundledApkSent) return;
+    NSString* path = [[NSBundle mainBundle] pathForResource:@"pixel-camera" ofType:@"apk"];
+    if (!path) return;
+    self.bundledApkSent = YES;
+    self.statusLabel.text = @"Launching bundled GCam…";
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSData* data = [NSData dataWithContentsOfFile:path];
+        NSMutableURLRequest* request = [NSMutableURLRequest
+            requestWithURL:[NSURL URLWithString:[kAgentBase stringByAppendingString:@"/apk"]]];
+        request.HTTPMethod = @"POST";
+        request.HTTPBody = data;
+        request.timeoutInterval = 600;
+        [[[NSURLSession sharedSession] dataTaskWithRequest:request
+            completionHandler:^(NSData* d, NSURLResponse* r, NSError* e) {
+                if (e) dispatch_async(dispatch_get_main_queue(), ^{
+                    self.bundledApkSent = NO; // agent not up yet; retry on next poll
+                });
+            }] resume];
+    });
+}
+
 - (void)poll {
     NSURL* url = [NSURL URLWithString:[kAgentBase stringByAppendingString:@"/log"]];
     NSURLSessionDataTask* task = [[NSURLSession sharedSession] dataTaskWithURL:url
         completionHandler:^(NSData* data, NSURLResponse* response, NSError* error) {
             if (!data.length) return;
+            dispatch_async(dispatch_get_main_queue(), ^{ [self sendBundledApkIfNeeded]; });
             NSString* log = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
             if (!log.length) return;
             dispatch_async(dispatch_get_main_queue(), ^{
