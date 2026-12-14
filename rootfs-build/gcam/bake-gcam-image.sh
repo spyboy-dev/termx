@@ -83,7 +83,7 @@ test -x "$WORK/atl-stage/atl/bin/android-translation-layer"
 # ATL derives its dex dir from libart.so and expects
 # lib/java/dex/android_translation_layer; meson put it under the
 # multiarch libdir. Symlink bridges the two (install-atl.sh).
-du -sh "$MNT/opt/atl"
+du -sh "$WORK/atl-stage/atl"
 
 echo "== strip ATL binaries =="
 find "$WORK/atl-stage/atl" -type f \( -name '*.so' -o -perm /111 \) -print0 |
