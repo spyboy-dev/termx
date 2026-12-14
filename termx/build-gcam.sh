@@ -145,20 +145,16 @@ mkdir -p "$APP"
 cp "$GCAM_ROOTFS_GZ" "$APP/gcam-rootfs.ext4.gz"
 # Bundled GCam APK: user-supplied file, private staging only, never
 # committed. Absent file = import slot only, build still succeeds.
+GCAM_APK_XZ="${GCAM_APK_XZ:-$HOME/workspace/gcam-ios/private-staging/pixel-camera-11.3-merged.apk.xz}"
 GCAM_APK="${GCAM_APK:-$HOME/workspace/gcam-ios/private-staging/pixel-camera-11.3.apk}"
-if [ -f "$GCAM_APK" ]; then
+if [ -f "$GCAM_APK_XZ" ]; then
+  cp "$GCAM_APK_XZ" "$APP/pixel-camera.apk.xz"
+  echo "bundled GCam merged APK xz: $GCAM_APK_XZ ($(stat -c%s "$GCAM_APK_XZ") bytes, sha256 $(sha256sum "$GCAM_APK_XZ" | cut -d' ' -f1))"
+elif [ -f "$GCAM_APK" ]; then
   cp "$GCAM_APK" "$APP/pixel-camera.apk"
   echo "bundled GCam APK: $GCAM_APK ($(stat -c%s "$GCAM_APK") bytes, sha256 $(sha256sum "$GCAM_APK" | cut -d' ' -f1))"
 else
   echo "WARNING: no bundled GCam APK at $GCAM_APK; import slot only" >&2
-fi
-GCAM_SPLITS="${GCAM_SPLITS:-$HOME/workspace/gcam-ios/private-staging/pixel-camera-splits.tar.gz}"
-if [ -f "$GCAM_SPLITS" ]; then
-  cp "$GCAM_SPLITS" "$APP/pixel-camera-splits.tar.gz"
-  echo "bundled GCam splits: $GCAM_SPLITS ($(stat -c%s "$GCAM_SPLITS") bytes, sha256 $(sha256sum "$GCAM_SPLITS" | cut -d' ' -f1))"
-  tar -tzf "$GCAM_SPLITS" | sort
-else
-  echo "WARNING: no bundled GCam splits at $GCAM_SPLITS" >&2
 fi
 
 echo "== compile"

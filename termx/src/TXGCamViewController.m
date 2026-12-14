@@ -84,37 +84,19 @@ static NSString* const kAgentBase = @"http://127.0.0.1:8080";
 // Sent once per app run; the agent keeps it in the guest.
 - (void)sendBundledApkIfNeeded {
     if (self.bundledApkSent) return;
-    NSString* path = [[NSBundle mainBundle] pathForResource:@"pixel-camera" ofType:@"apk"];
+    NSString* xzPath = [[NSBundle mainBundle] pathForResource:@"pixel-camera" ofType:@"apk.xz"];
+    NSString* path = xzPath ?: [[NSBundle mainBundle] pathForResource:@"pixel-camera" ofType:@"apk"];
     if (!path) return;
     self.bundledApkSent = YES;
     self.statusLabel.text = @"Launching bundled GCam…";
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        // Feature splits first, so they are in the guest before GCam starts.
-        NSString* splitsPath = [[NSBundle mainBundle]
-            pathForResource:@"pixel-camera-splits" ofType:@"tar.gz"];
-        if (splitsPath) {
-            NSMutableURLRequest* splitsRequest = [NSMutableURLRequest
-                requestWithURL:[NSURL URLWithString:[kAgentBase stringByAppendingString:@"/splits"]]];
-            splitsRequest.HTTPMethod = @"POST";
-            splitsRequest.HTTPBody = [NSData dataWithContentsOfFile:splitsPath];
-            splitsRequest.timeoutInterval = 900;
-            NSURLResponse* splitsResponse = nil;
-            NSError* splitsError = nil;
-            [NSURLConnection sendSynchronousRequest:splitsRequest
-                returningResponse:&splitsResponse error:&splitsError];
-            if (splitsError) {
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    self.bundledApkSent = NO;
-                });
-                return;
-            }
-        }
         NSData* data = [NSData dataWithContentsOfFile:path];
         NSMutableURLRequest* request = [NSMutableURLRequest
-            requestWithURL:[NSURL URLWithString:[kAgentBase stringByAppendingString:@"/apk"]]];
+            requestWithURL:[NSURL URLWithString:[kAgentBase stringByAppendingString:
+                xzPath ? @"/apk-xz" : @"/apk"]]];
         request.HTTPMethod = @"POST";
         request.HTTPBody = data;
-        request.timeoutInterval = 600;
+        request.timeoutInterval = 900;
         [[[NSURLSession sharedSession] dataTaskWithRequest:request
             completionHandler:^(NSData* d, NSURLResponse* r, NSError* e) {
                 if (e) dispatch_async(dispatch_get_main_queue(), ^{

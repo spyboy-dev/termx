@@ -9,6 +9,7 @@
 #   POST /run-test  rerun probe + camera test APK
 # Runs are serialized; the HTTP server starts before any test runs.
 import io
+import lzma
 import json
 import os
 import tarfile
@@ -196,6 +197,34 @@ class Handler(BaseHTTPRequestHandler):
                     names.append(base)
             log("received %d split APKs -> %s" % (len(names), dest))
             self._send(202, "splits received (%d)\n" % len(names))
+        elif self.path == "/apk-xz":
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0:
+                self._send(400, "empty body, send xz APK\n")
+                return
+            os.makedirs(STATE_DIR, exist_ok=True)
+            tmp = USER_APK + ".part"
+            remaining = length
+            written = 0
+            decomp = lzma.LZMADecompressor()
+            with open(tmp, "wb") as f:
+                while remaining > 0:
+                    chunk = self.rfile.read(min(1 << 20, remaining))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+                    out = decomp.decompress(chunk)
+                    f.write(out)
+                    written += len(out)
+            if remaining > 0 or not decomp.eof:
+                self._send(400, "short or corrupt xz body\n")
+                return
+            os.replace(tmp, USER_APK)
+            log("received xz APK: %d -> %d bytes -> %s"
+                % (length, written, USER_APK))
+            threading.Thread(target=launch_apk, args=(USER_APK,),
+                             daemon=True).start()
+            self._send(202, "apk received (%d bytes), launching\n" % written)
         elif self.path == "/apk":
             length = int(self.headers.get("Content-Length") or 0)
             if length <= 0:
