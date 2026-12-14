@@ -29,11 +29,11 @@ echo "== verify inputs =="
 (cd "$ASSETS" && sha256sum -c "$HERE/SHA256SUMS")
 ls -lh "$ASSETS"
 
-echo "== decompress slim image, grow to 2GiB =="
+echo "== decompress slim image, grow to 1536MiB =="
 gzip -dc "$ASSETS/termx-debian-trixie-arm64-slim.ext4.gz" > "$IMG"
 ls -lh "$IMG"
 e2fsck -fy "$IMG" || true
-truncate -s 2G "$IMG"
+truncate -s 1536M "$IMG"
 resize2fs "$IMG"
 mount -o loop "$IMG" "$MNT"
 df -h "$MNT"
@@ -75,24 +75,29 @@ mv "$MNT/etc/resolv.conf.bake" "$MNT/etc/resolv.conf"
 chmod 644 "$MNT/etc/resolv.conf"
 
 echo "== extract ATL to /opt/atl =="
-tar -xzf "$ASSETS/atl-arm64-debian-trixie.tar.gz" -C "$MNT/opt"
-test -x "$MNT/opt/atl/bin/android-translation-layer"
+# Extract + strip outside the image first: unstripped ATL is 442M,
+# stripped 50M, and the image never has to hold the fat copy.
+mkdir -p "$WORK/atl-stage"
+tar -xzf "$ASSETS/atl-arm64-debian-trixie.tar.gz" -C "$WORK/atl-stage"
+test -x "$WORK/atl-stage/atl/bin/android-translation-layer"
 # ATL derives its dex dir from libart.so and expects
 # lib/java/dex/android_translation_layer; meson put it under the
 # multiarch libdir. Symlink bridges the two (install-atl.sh).
-mkdir -p "$MNT/opt/atl/lib/java/dex"
-ln -sfn /opt/atl/lib/aarch64-linux-gnu/java/dex/android_translation_layer \
-	"$MNT/opt/atl/lib/java/dex/android_translation_layer"
-test -f "$MNT/opt/atl/lib/aarch64-linux-gnu/java/dex/android_translation_layer/api-impl.jar"
 du -sh "$MNT/opt/atl"
 
 echo "== strip ATL binaries =="
-find "$MNT/opt/atl" -type f \( -name '*.so' -o -perm /111 \) -print0 |
+find "$WORK/atl-stage/atl" -type f \( -name '*.so' -o -perm /111 \) -print0 |
 	while IFS= read -r -d '' f; do
 		if head -c4 "$f" | grep -q "$(printf '\177ELF')"; then
 			strip --strip-unneeded "$f" 2>/dev/null || true
 		fi
 	done
+du -sh "$WORK/atl-stage/atl"
+cp -a "$WORK/atl-stage/atl" "$MNT/opt/atl"
+mkdir -p "$MNT/opt/atl/lib/java/dex"
+ln -sfn /opt/atl/lib/aarch64-linux-gnu/java/dex/android_translation_layer \
+	"$MNT/opt/atl/lib/java/dex/android_translation_layer"
+test -f "$MNT/opt/atl/lib/aarch64-linux-gnu/java/dex/android_translation_layer/api-impl.jar"
 du -sh "$MNT/opt/atl"
 
 echo "== install agent, scripts, test apk, service =="
@@ -133,7 +138,20 @@ e2fsck -fy "$IMG" || true
 USED_KB="$(dumpe2fs -h "$IMG" 2>/dev/null | awk -F: '/Block count/{bc=$2} /Free blocks/{fb=$2} /Block size/{bs=$2} END{print (bc-fb)*bs/1024}')"
 TARGET_KB=$(( (USED_KB + 262144 + 4095) / 4096 * 4096 ))
 echo "used ${USED_KB}KiB, target ${TARGET_KB}KiB"
-resize2fs "$IMG" "${TARGET_KB}K"
+if ! resize2fs "$IMG" "${TARGET_KB}K"; then
+	echo "target below resize minimum, shrinking to minimum + headroom"
+	resize2fs -M "$IMG"
+	MIN_BYTES="$(stat -c %s "$IMG")"
+	# resize2fs -M may leave the file longer than the filesystem;
+	# read the real fs size from the superblock.
+	BLOCKS="$(dumpe2fs -h "$IMG" 2>/dev/null | awk -F: '/Block count/{print $2}' | tr -d ' ')"
+	BS="$(dumpe2fs -h "$IMG" 2>/dev/null | awk -F: '/Block size/{print $2}' | tr -d ' ')"
+	MIN_BYTES=$((BLOCKS * BS))
+	TARGET_KB=$(( (MIN_BYTES / 1024 + 262144 + 4095) / 4096 * 4096 ))
+	echo "minimum ${MIN_BYTES} bytes, target ${TARGET_KB}KiB"
+	truncate -s "${TARGET_KB}K" "$IMG"
+	resize2fs "$IMG"
+fi
 truncate -s "${TARGET_KB}K" "$IMG"
 ls -lh "$IMG"
 gzip -9 -c "$IMG" > "$OUT/gcam-rootfs.ext4.gz"
