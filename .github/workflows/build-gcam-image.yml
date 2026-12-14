@@ -1,0 +1,69 @@
+name: build-gcam-image
+
+# Bakes the self-contained GCam guest image (slim rootfs + ATL +
+# runtime deps + gcam agent) and uploads it as an artifact.
+# Build inputs live on the gcam-assets-1 prerelease; checksums in
+# rootfs-build/gcam/SHA256SUMS. No Google APK is ever bundled.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [gcam-ipa]
+    paths:
+      - rootfs-build/gcam/**
+      - .github/workflows/build-gcam-image.yml
+
+permissions:
+  contents: read
+
+jobs:
+  bake:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download build inputs
+        run: |
+          mkdir -p gcam-assets
+          base="https://github.com/${{ github.repository }}/releases/download/gcam-assets-1"
+          for f in termx-debian-trixie-arm64-slim.ext4.gz \
+                   atl-arm64-debian-trixie.tar.gz gcamtest.apk; do
+            curl -fL --retry 3 -o "gcam-assets/$f" "$base/$f"
+          done
+          ls -lh gcam-assets
+          (cd gcam-assets && sha256sum -c ../rootfs-build/gcam/SHA256SUMS)
+
+      - name: Bake image
+        run: sudo bash rootfs-build/gcam/bake-gcam-image.sh gcam-assets gcam-out
+
+      - name: Verify image contents
+        run: |
+          gzip -dc gcam-out/gcam-rootfs.ext4.gz > /tmp/gcam-rootfs.ext4
+          ls -lh /tmp/gcam-rootfs.ext4 gcam-out/
+          for p in /opt/atl/bin/android-translation-layer \
+                   /usr/local/lib/gcam/gcam-agent.py \
+                   /usr/local/lib/gcam/run-apk.sh \
+                   /usr/local/lib/gcam/v4l2-probe.sh \
+                   /usr/local/lib/gcam/gcamtest.apk \
+                   /etc/systemd/system/gcam.service \
+                   /etc/systemd/system/multi-user.target.wants/gcam.service \
+                   /usr/bin/python3; do
+            echo "== $p"
+            debugfs -R "stat $p" /tmp/gcam-rootfs.ext4 2>/dev/null | head -4
+            debugfs -R "stat $p" /tmp/gcam-rootfs.ext4 2>/dev/null \
+              | grep -q '^Inode:' || { echo "MISSING $p"; exit 1; }
+          done
+          debugfs -R "ls -l /usr/local/lib/gcam" /tmp/gcam-rootfs.ext4
+          cat gcam-out/gcam-rootfs.ext4.gz.sha256
+          cat gcam-out/gcam-rootfs.ext4.sha256
+          stat -c '%n %s bytes' /tmp/gcam-rootfs.ext4 gcam-out/gcam-rootfs.ext4.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gcam-rootfs
+          path: |
+            gcam-out/gcam-rootfs.ext4.gz
+            gcam-out/gcam-rootfs.ext4.gz.sha256
+            gcam-out/gcam-rootfs.ext4.sha256
+          retention-days: 30

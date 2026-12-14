@@ -1,0 +1,15 @@
+[Unit]
+Description=GCam guest agent (camera probe, test APK, log server on 8080)
+After=local-fs.target
+Wants=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/lib/gcam/gcam-agent.py
+Restart=on-failure
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
