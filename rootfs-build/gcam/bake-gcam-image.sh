@@ -39,11 +39,11 @@ mount -o loop "$IMG" "$MNT"
 df -h "$MNT"
 
 echo "== chroot apt: ATL runtime deps + python3 =="
-# Same measured list as gcam-ios guest/install-atl.sh RUNTIME_PKGS
-# (CI launch-test, ~216MiB), plus python3 for the agent.
+# Headless ATL runtime list (gcam-ios run 49188941605, ~120MiB):
+# no WebKitGTK, libportal, speech-dispatcher or OpenXR. Plus python3.
 RUNTIME_PKGS="libasound2t64 libavcodec61 libswscale8 libcap2 libdrm2 \
-libglib2.0-0t64 libgtk-4-1 libgudev-1.0-0 libopenxr-loader1 libportal1 \
-libsqlite3-0 libwebkitgtk-6.0-4 libsecret-1-0 libspeechd2 libfontconfig1 \
+libglib2.0-0t64 libgtk-4-1 libgudev-1.0-0 \
+libsqlite3-0 libsecret-1-0 libfontconfig1 \
 libvulkan1 libegl1 libgl1 libwayland-client0 libxkbcommon0 libelf1t64 \
 libunwind8 libdw1t64 liblz4-1 libwebp7 libbsd0 libarchive13t64 libzstd1 \
 zlib1g libpng16-16t64 libjpeg62-turbo libexpat1 libffi8 libpcre2-8-0 \
@@ -70,6 +70,14 @@ chroot "$MNT" apt-get install -y --no-install-recommends $RUNTIME_PKGS
 chroot "$MNT" apt-get clean
 rm -f "$MNT/usr/sbin/policy-rc.d"
 rm -rf "$MNT/var/lib/apt/lists"/*
+echo "== slim: docs, locales, man, caches =="
+du -sh "$MNT/usr/share/doc" "$MNT/usr/share/locale" "$MNT/usr/share/man" 2>/dev/null || true
+rm -rf "$MNT/usr/share/doc"/* "$MNT/usr/share/man"/* "$MNT/usr/share/info"/* \
+	"$MNT/usr/share/locale"/* "$MNT/var/cache/apt"/* "$MNT/usr/include" \
+	"$MNT/usr/lib/aarch64-linux-gnu/"*.a "$MNT/usr/share/gtk-doc" \
+	"$MNT/usr/share/gir-1.0" "$MNT/usr/share/vala" 2>/dev/null || true
+find "$MNT/usr" -name '*.pyc' -delete 2>/dev/null || true
+df -h "$MNT"
 # Restore the guest's own resolv.conf (fix11 static DNS, mode 644).
 mv "$MNT/etc/resolv.conf.bake" "$MNT/etc/resolv.conf"
 chmod 644 "$MNT/etc/resolv.conf"

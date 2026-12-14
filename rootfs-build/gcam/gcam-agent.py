@@ -8,8 +8,10 @@
 #   POST /apk       raw APK body -> /var/lib/gcam/gcam.apk, launched
 #   POST /run-test  rerun probe + camera test APK
 # Runs are serialized; the HTTP server starts before any test runs.
+import io
 import json
 import os
+import tarfile
 import subprocess
 import threading
 import time
@@ -122,6 +124,8 @@ def status():
         "markers": markers,
         "camera_test_passed": "CAMTEST_MARKER DONE ok" in tail,
         "gcam_apk_present": os.path.isfile(USER_APK),
+        "split_apks": sorted(os.listdir(os.path.join(STATE_DIR, "splits")))
+        if os.path.isdir(os.path.join(STATE_DIR, "splits")) else [],
         "gcam_apk_bytes": os.path.getsize(USER_APK)
         if os.path.isfile(USER_APK) else 0,
         "test_apk_present": os.path.isfile(TEST_APK),
@@ -163,6 +167,35 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/run-test":
             threading.Thread(target=camera_test, daemon=True).start()
             self._send(202, "camera test queued\n")
+        elif self.path == "/splits":
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0:
+                self._send(400, "empty body, send splits tar.gz\n")
+                return
+            data = b""
+            remaining = length
+            while remaining > 0:
+                chunk = self.rfile.read(min(1 << 20, remaining))
+                if not chunk:
+                    break
+                data += chunk
+                remaining -= len(chunk)
+            if remaining > 0:
+                self._send(400, "short body\n")
+                return
+            dest = os.path.join(STATE_DIR, "splits")
+            os.makedirs(dest, exist_ok=True)
+            names = []
+            with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+                for member in tar.getmembers():
+                    base = os.path.basename(member.name)
+                    if not base.endswith(".apk") or not member.isfile():
+                        continue
+                    member.name = base
+                    tar.extract(member, dest)
+                    names.append(base)
+            log("received %d split APKs -> %s" % (len(names), dest))
+            self._send(202, "splits received (%d)\n" % len(names))
         elif self.path == "/apk":
             length = int(self.headers.get("Content-Length") or 0)
             if length <= 0:

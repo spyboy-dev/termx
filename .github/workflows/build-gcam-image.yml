@@ -2,7 +2,7 @@ name: build-gcam-image
 
 # Bakes the self-contained GCam guest image (slim rootfs + ATL +
 # runtime deps + gcam agent) and uploads it as an artifact.
-# Build inputs live on the gcam-assets-1 prerelease; checksums in
+# Build inputs live on the gcam-assets-2 prerelease; checksums in
 # rootfs-build/gcam/SHA256SUMS. No Google APK is ever bundled.
 
 on:
@@ -26,7 +26,7 @@ jobs:
       - name: Download build inputs
         run: |
           mkdir -p gcam-assets
-          base="https://github.com/${{ github.repository }}/releases/download/gcam-assets-1"
+          base="https://github.com/${{ github.repository }}/releases/download/gcam-assets-2"
           for f in termx-debian-trixie-arm64-slim.ext4.gz \
                    atl-arm64-debian-trixie.tar.gz gcamtest.apk; do
             curl -fL --retry 3 -o "gcam-assets/$f" "$base/$f"

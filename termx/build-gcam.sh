@@ -152,6 +152,14 @@ if [ -f "$GCAM_APK" ]; then
 else
   echo "WARNING: no bundled GCam APK at $GCAM_APK; import slot only" >&2
 fi
+GCAM_SPLITS="${GCAM_SPLITS:-$HOME/workspace/gcam-ios/private-staging/pixel-camera-splits.tar.gz}"
+if [ -f "$GCAM_SPLITS" ]; then
+  cp "$GCAM_SPLITS" "$APP/pixel-camera-splits.tar.gz"
+  echo "bundled GCam splits: $GCAM_SPLITS ($(stat -c%s "$GCAM_SPLITS") bytes, sha256 $(sha256sum "$GCAM_SPLITS" | cut -d' ' -f1))"
+  tar -tzf "$GCAM_SPLITS" | sort
+else
+  echo "WARNING: no bundled GCam splits at $GCAM_SPLITS" >&2
+fi
 
 echo "== compile"
 for f in main AppDelegate TerminalViewController KernEngine GuestInstall TXCrashLog TXLog TXLogViewController TXStartupViewController TXStartupShaderView TXAboutViewController TXGuestFlow TXLocalhostProxy TXGhosttyView TXBackgroundKeepAlive TXStikJITCoordinator TXStikJITTransport TXPairingStore TXLoopbackProbe TXOnDevicePairing TXTerminalSessionManager TXTerminalShortcut TXShortcutsViewController TXSettingsViewController TXJITDetailViewController TXGhosttyConfigViewController TXTerminalTheme TXLocalhostDetailViewController TXOpenURLSheetViewController TXQRCodeViewController TXHaptics TXUSBProbe TXGCamViewController; do
@@ -260,7 +268,7 @@ fi
 
 cd "$OUT"
 rm -f GCam.ipa
-zip -qry GCam.ipa Payload
+zip -qr9y GCam.ipa Payload
 ls -lh GCam.ipa
 
 # Post-build verification: the build must prove what it made, not
