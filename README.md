@@ -30,7 +30,7 @@ TermX adds:
 ## Install
 
 1. Download the IPA from
-   [Releases](https://github.com/spyboi-dev/termx/releases).
+   [Releases](https://github.com/spyboy-dev/termx/releases).
 2. Sideload it with SideStore, AltStore, or LiveContainer.
 3. Open TermX, pick a disk size, and tap Install. The first launch
    downloads the Debian image.

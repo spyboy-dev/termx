@@ -3,7 +3,7 @@
 # framework itself cannot be built there (upstream CMake refuses
 # non-Apple hosts).
 #
-# Pipeline (adapted from spyboi-dev/opencode-inbuilt's
+# Pipeline (adapted from spyboy-dev/opencode-inbuilt's
 # .github/workflows/build-kernarium.yml on its kernarium-engine branch,
 # same order, but cloning this project's Termx-Kernel fork instead of
 # upstream imxieyi/Kernarium):
@@ -225,7 +225,7 @@ jobs:
         run: |
           git init kernarium
           cd kernarium
-          git remote add origin https://github.com/spyboi-dev/Termx-Kernel.git
+          git remote add origin https://github.com/spyboy-dev/Termx-Kernel.git
           git fetch --depth 1 origin e1b232c51d2e895233c71e13df85b10c8db52a00
           git checkout FETCH_HEAD
           test "$(git rev-parse HEAD)" = e1b232c51d2e895233c71e13df85b10c8db52a00

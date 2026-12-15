@@ -45,7 +45,7 @@
 // reinstall. The persistent data disk (termx-data.ext4) is a separate
 // file and is never touched by the image switch.
 NSString* const kRootfsURL =
-    @"https://github.com/spyboi-dev/termx/releases/download/rootfs-20261211-slim-fix11/termx-debian-trixie-arm64-slim.ext4.gz";
+    @"https://github.com/spyboy-dev/termx/releases/download/rootfs-20261211-slim-fix11/termx-debian-trixie-arm64-slim.ext4.gz";
 NSString* const kRootfsName = @"termx-debian-trixie-arm64.ext4";
 NSString* const kRootfsGzSHA256 = @"b8d2de9a86a5db14ee8bfe7e8fcefc808814d60f53d1b6cc47abb772807b41bc";
 NSString* const kRootfsSHA256 = @"66011f8624e550d8dc24830066aadfccb68fd5bc385e537ca98f85b114132e56";
