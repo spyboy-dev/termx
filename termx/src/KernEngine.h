@@ -179,6 +179,13 @@ extern NSString* const kTermXStateChanged;
 // Update button is the choice, not a race with the auto-boot.
 @property (nonatomic, readonly) BOOL launchUpdateCheckInFlight;
 
+// YES while run() is in flight on its thread, whatever the state
+// says. The state alone cannot answer this: the launch update
+// check once overwrote Booting with Stopped while the guest was
+// already running, and the image install then ran over a live
+// guest. Anything that replaces the image file gates on this.
+@property (nonatomic, readonly) BOOL guestRunning;
+
 // The startup flow state for this launch (TXGuestFlow): the one
 // automatic boot, the one automatic retry, the terminal presented
 // once, the pending update. The engine owns the guest state

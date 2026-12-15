@@ -1604,6 +1604,10 @@ static NSString* TXGuestSuspensionWord(uint32_t suspension) {
     return _launchUpdateCheckInFlight;
 }
 
+- (BOOL)guestRunning {
+    return _running;
+}
+
 // Launch update check (timing diagnostic, 2026-11-22): settles
 // whether the installed image is this build's release, on a
 // background queue — never the main thread, it reads 1 GiB. It
@@ -1639,18 +1643,25 @@ static NSString* TXGuestSuspensionWord(uint32_t suspension) {
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(self) strongSelf2 = weakSelf;
             if (!strongSelf2 || !strongSelf2->_launchUpdateCheckInFlight) return;
-            strongSelf2->_launchUpdateCheckInFlight = NO;
             // An update holds the boot: the guest stays stopped so
             // the startup screen shows a tappable Update button (and
             // a Start button to boot as-is) instead of racing the
             // auto-boot into "Starting...". Only while the guest is
             // still Ready — if it already booted, the Update button
-            // is offered from Running instead. The state moves first,
-            // so no refresh in between can schedule the auto-boot.
+            // is offered from Running instead. The state moves first
+            // and the in-flight flag clears last: both setters post
+            // a state-changed notification the startup screen answers
+            // synchronously, and with the flag cleared first and the
+            // state still Ready that refresh auto-booted the guest
+            // mid-block (2026-12-15 log); the Stopped below then
+            // overwrote Booting while run() was already in flight,
+            // the update installed over the live guest, and the
+            // post-install auto-boot was dropped as a duplicate.
             if (!current && strongSelf2.state == TermXStateReady) {
-                strongSelf2.statusText = @"Update available — tap Update to install it, or Start to boot as-is";
                 strongSelf2.state = TermXStateStopped;
+                strongSelf2.statusText = @"Update available — tap Update to install it, or Start to boot as-is";
             }
+            strongSelf2->_launchUpdateCheckInFlight = NO;
             strongSelf2.updateAvailable = !current;
             TXLogEngine(@"Image update check: installed image is %@",
                         current ? @"the current release" : @"an older release — update available");
@@ -1667,7 +1678,42 @@ static NSString* TXGuestSuspensionWord(uint32_t suspension) {
     [[NSNotificationCenter defaultCenter] postNotificationName:kTermXStateChanged object:nil];
 }
 
+// Poll half a second at a time for run() to return after the
+// install deferral above asked it to stop; 60 attempts is 30 s,
+// far past a normal guest shutdown. A guest that still has not
+// stopped fails the install instead of looping forever.
+- (void)tx_installGuestWhenStoppedAttempts:(int)attempts
+                               completion:(void (^)(BOOL, NSString*))completion {
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) { if (completion) completion(NO, @"Install cancelled"); return; }
+        if (!strongSelf->_running) {
+            [strongSelf installGuestWithCompletion:completion];
+        } else if (attempts > 0) {
+            [strongSelf tx_installGuestWhenStoppedAttempts:attempts - 1 completion:completion];
+        } else {
+            TXLogEngine(@"Install failed: guest did not stop within 30 s");
+            strongSelf.bootPhase = TXBootPhaseFailed;
+            strongSelf.failedStep = TXBootStepImage;
+            strongSelf.state = TermXStateFailed;
+            strongSelf.statusText = @"Guest did not stop — restart the app and tap Update again";
+            if (completion) completion(NO, strongSelf.statusText);
+        }
+    });
+}
+
 - (void)installGuestWithCompletion:(void (^)(BOOL, NSString*))completion {
+    // Never replace the image file under a live guest, whatever
+    // the caller believed about the state: stop run() and retry
+    // once it returns. The startup screen already gates on
+    // guestRunning; this is the engine keeping its own invariant.
+    if (_running) {
+        TXLogEngine(@"Install deferred: guest still running — stopping it first");
+        [self stopGuest];
+        [self tx_installGuestWhenStoppedAttempts:60 completion:completion];
+        return;
+    }
     self.bootPhase = TXBootPhaseDownloading;
     self.failedStep = -1;
     self.downloadReceived = 0;

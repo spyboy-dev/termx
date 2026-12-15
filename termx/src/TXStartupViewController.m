@@ -2054,7 +2054,7 @@ typedef NS_ENUM(NSInteger, TXStartupRowState) {
 - (void)maybeStartPendingUpdate {
     KernEngine *engine = [KernEngine shared];
     if (!engine.flow.updateAfterStop) return;
-    if (engine.state == TermXStateStopped) {
+    if (engine.state == TermXStateStopped && !engine.guestRunning) {
         engine.flow.updateAfterStop = NO;
         [engine.flow resetForInstall];
         TXLogEngine(@"Update: guest stopped, installing the new image");
@@ -2226,7 +2226,12 @@ typedef NS_ENUM(NSInteger, TXStartupRowState) {
 - (void)tx_startUpdate {
     KernEngine *engine = [KernEngine shared];
     if (!engine.updateAvailable) return;
-    if (engine.state == TermXStateRunning || engine.state == TermXStateSuspended) {
+    // guestRunning, not the state: run() can still be in flight
+    // while the state already reads Stopped (the launch-check race
+    // fixed in KernEngine), and the install replaces the image
+    // file under the guest. Stop first; maybeStartPendingUpdate
+    // installs once run() has actually returned.
+    if (engine.guestRunning || engine.state == TermXStateRunning || engine.state == TermXStateSuspended) {
         engine.flow.updateAfterStop = YES;
         TXLogEngine(@"Update: stopping the guest first");
         [engine stopGuest];
