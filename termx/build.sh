@@ -200,6 +200,17 @@ python3 "$TOOLS/embed_entitlements.py" "$APP/TermX" "$ENTITLEMENTS"
 
 cp "$SRC/Info.plist" "$APP/Info.plist"
 cp "$SRC"/icons/*.png "$APP/"
+# Bundle the guest image: install and update extract it locally,
+# no first-launch download. The archive must hash to the constant
+# pinned in GuestInstall.m, or the app would ignore the bundle and
+# download; fail the build instead of shipping that silently.
+IMAGE_GZ="../rootfs-build/termx-debian-trixie-arm64-slim.ext4.gz"
+[ -f "$IMAGE_GZ" ] || { echo "ERROR: guest image $IMAGE_GZ missing — run rootfs-build/rebuild-image.sh first" >&2; exit 1; }
+PINNED_GZ_SHA=$(grep -o 'kRootfsGzSHA256 = @"[0-9a-f]*"' "$SRC/GuestInstall.m" | grep -o '[0-9a-f]\{64\}')
+ACTUAL_GZ_SHA=$(sha256sum "$IMAGE_GZ" | cut -d' ' -f1)
+[ "$PINNED_GZ_SHA" = "$ACTUAL_GZ_SHA" ] || { echo "ERROR: guest image hash $ACTUAL_GZ_SHA != pinned $PINNED_GZ_SHA" >&2; exit 1; }
+cp "$IMAGE_GZ" "$APP/"
+echo "   bundled guest image $(basename "$IMAGE_GZ") ($ACTUAL_GZ_SHA)"
 printf 'APPL????' > "$APP/PkgInfo"
 # Embed the runtime framework and the GPU frameworks it loads.
 cp -r Frameworks/KRuntime_6_18_4K.framework "$APP/Frameworks/"

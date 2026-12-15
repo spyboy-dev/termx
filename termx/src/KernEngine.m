@@ -1719,8 +1719,8 @@ static NSString* TXGuestSuspensionWord(uint32_t suspension) {
     self.downloadReceived = 0;
     self.downloadExpected = 0;
     self.state = TermXStateDownloading;
-    self.statusText = @"Downloading Debian image…";
-    TXLogEngine(@"Install started: %@", kRootfsURL);
+    self.statusText = @"Installing Debian image…";
+    TXLogEngine(@"Install started (bundled image, download fallback %@)", kRootfsURL);
     __weak typeof(self) weakSelf = self;
     [GuestInstall installGuestTo:_rootfsPath progress:^(double f, NSString* step, int64_t received, int64_t expected) {
         __strong typeof(weakSelf) strongSelf = weakSelf;

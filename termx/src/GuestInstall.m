@@ -493,6 +493,29 @@ static TXRootfsDownload* s_activeDownload = nil;
     }
     [fm removeItemAtPath:self.gzPath error:nil];
 
+    // The image ships inside the app bundle, so install and update
+    // work offline with no download. Copy it to the pipeline path
+    // (the pipeline deletes the archive after the swap; the bundle
+    // copy must survive for the next reinstall) and let the
+    // pipeline hash-verify it like a download. A bundle whose hash
+    // does not match the pinned constant is stale build input:
+    // fall through to the download instead of failing the install.
+    NSString* bundled = [[NSBundle mainBundle]
+        pathForResource:@"termx-debian-trixie-arm64-slim" ofType:@"ext4.gz"];
+    if (bundled && FileHasHash(bundled, kRootfsGzSHA256, @"Verifying bundled image")) {
+        NSError* copyError = nil;
+        if ([fm copyItemAtPath:bundled toPath:self.gzPath error:&copyError]) {
+            TXLogEngine(@"Installing from the bundled image (no download)");
+            [self runPipelineFromGz];
+            return;
+        }
+        TXLogEngine(@"Bundled image copy failed (%@) — downloading instead",
+                    copyError.localizedDescription ?: @"?");
+        [fm removeItemAtPath:self.gzPath error:nil];
+    } else if (bundled) {
+        TXLogEngine(@"Bundled image hash does not match this build — downloading instead");
+    }
+
     // Measure the guest directory, which was just created above — never
     // the image file: it was deleted a few lines up, and measuring a
     // deleted path always reads 0 B free (every Install failed on it).
