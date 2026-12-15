@@ -35,7 +35,7 @@
 // refuses an image whose hash does not match.
 //
 // NOTE: these four constants are the SLIM image (release
-// rootfs-20261211-slim-fix11). The local filename kRootfsName is deliberately
+// rootfs-20261215-slim-fix12). The local filename kRootfsName is deliberately
 // UNCHANGED from the old full image: the slim image replaces the full
 // one at the same path. A phone holding an older image does NOT fail:
 // a version difference is an update, not corruption — the installed
@@ -45,10 +45,10 @@
 // reinstall. The persistent data disk (termx-data.ext4) is a separate
 // file and is never touched by the image switch.
 NSString* const kRootfsURL =
-    @"https://github.com/spyboy-dev/termx/releases/download/rootfs-20261211-slim-fix11/termx-debian-trixie-arm64-slim.ext4.gz";
+    @"https://github.com/spyboy-dev/termx/releases/download/rootfs-20261215-slim-fix12/termx-debian-trixie-arm64-slim.ext4.gz";
 NSString* const kRootfsName = @"termx-debian-trixie-arm64.ext4";
-NSString* const kRootfsGzSHA256 = @"b8d2de9a86a5db14ee8bfe7e8fcefc808814d60f53d1b6cc47abb772807b41bc";
-NSString* const kRootfsSHA256 = @"66011f8624e550d8dc24830066aadfccb68fd5bc385e537ca98f85b114132e56";
+NSString* const kRootfsGzSHA256 = @"41a446452cea85fad9682818ed1673ca41142966e8e0227b329354d644586a39";
+NSString* const kRootfsSHA256 = @"928e4d33a414444b9b5401529b039aa3dce1d25f4527ec109311a4263aafcca9";
 const long long kRootfsSize = 1073741824; // extracted image size in bytes (exactly 1 GiB)
 
 // Background session: one identifier for the process lifetime, so a

@@ -160,26 +160,22 @@ echo "   gz   SHA-256 $GZ_SHA"
 echo "   img  SHA-256 $IMG_SHA"
 echo "   img  size $IMG_SIZE bytes"
 
-# 6. Publish the release.
-if ! gh auth status >/dev/null 2>&1; then
-  echo "ERROR: gh is not authenticated — the image is built and hashed, but not published." >&2
-  echo "Run 'gh auth login', then publish the already-built image by hand:" >&2
-  echo "  gh release create $TAG \"$IMG.gz\" --repo spyboi-dev/termx --title \"TermX slim image $TAG\" --notes \"Debian trixie arm64 slim guest image.\"" >&2
-  echo "Then re-run this script with --skip-patch to update the app constants (it rebuilds the image, which is fast — mke2fs, not debootstrap)." >&2
-  exit 1
-fi
-if gh release view "$TAG" --repo spyboi-dev/termx >/dev/null 2>&1; then
+# 6. Publish the release. The repo lives on spyboy-dev since the
+# spyboi-dev suspension; releases go through the github-alt
+# connector helper (gh auth died with the old account).
+HELPER="$HOME/workspace/custom-connectors/custom.github-alt/bin/github_alt.py"
+if python3 "$HELPER" release spyboy-dev/termx "$TAG" >/dev/null 2>&1; then
   echo "ERROR: release $TAG already exists — pick a new fix number, do not overwrite." >&2
   exit 1
 fi
 echo "== publishing release $TAG"
-gh release create "$TAG" "$IMG.gz" --repo spyboi-dev/termx \
-  --title "TermX slim image $TAG" \
-  --notes "Debian trixie arm64 slim guest image ($FIX). Extracts to $IMG_SIZE bytes. SHA-256 (gz) $GZ_SHA, (img) $IMG_SHA."
+RELEASE_ID=$(python3 "$HELPER" create-release spyboy-dev/termx "$TAG" \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+python3 "$HELPER" upload-release-asset spyboy-dev/termx "$RELEASE_ID" "$IMG.gz"
 
 # 7. Update the app constants so the next app build installs it.
 echo "== updating $APP_CONSTANTS"
-URL="https://github.com/spyboi-dev/termx/releases/download/${TAG}/termx-debian-trixie-arm64-slim.ext4.gz"
+URL="https://github.com/spyboy-dev/termx/releases/download/${TAG}/termx-debian-trixie-arm64-slim.ext4.gz"
 python3 - "$APP_CONSTANTS" "$TAG" "$URL" "$GZ_SHA" "$IMG_SHA" "$IMG_SIZE" <<'PYEOF'
 import re, sys
 path, tag, url, gz_sha, img_sha, img_size = sys.argv[1:7]
@@ -188,7 +184,7 @@ with open(path) as f:
 # Release tag in the header comment and in the URL.
 text, n1 = re.subn(r"rootfs-\d{8}-slim-fix\d+", tag, text)
 assert n1 >= 1, "release tag not found in GuestInstall.m"
-text, n2 = re.subn(r'@"https://github\.com/spyboi-dev/termx/releases/download/[^"]+\.gz"',
+text, n2 = re.subn(r'@"https://github\.com/spyboy-dev/termx/releases/download/[^"]+\.gz"',
                    '@"%s"' % url, text)
 assert n2 == 1, "kRootfsURL not found"
 text, n3 = re.subn(r'(kRootfsGzSHA256 = @")[0-9a-f]{64}(")',

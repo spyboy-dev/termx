@@ -16,7 +16,6 @@
 #import "TXTerminalShortcut.h"
 #import "TXTheme.h"
 #import "TXHaptics.h"
-#import "TXUSBProbe.h"
 #import <CoreLocation/CoreLocation.h>
 
 // NSUserDefaults key for the Haptics toggle. Default YES (see
@@ -74,7 +73,7 @@ typedef NS_ENUM(NSInteger, TXSettingsSection) {
 
 // Container rows, in the screenshot's order (JIT, Data Size,
 // Reset), with the keep-alive toggle, the Localhost row, the
-// Files row, the Haptics toggle and the USB probe inserted
+// Files row and the Haptics toggle inserted
 // before Reset, so Reset stays last (destructive).
 typedef NS_ENUM(NSInteger, TXSettingsContainerRow) {
     TXSettingsContainerRowJIT = 0,
@@ -83,7 +82,6 @@ typedef NS_ENUM(NSInteger, TXSettingsContainerRow) {
     TXSettingsContainerRowLocalhost,
     TXSettingsContainerRowFiles,
     TXSettingsContainerRowHaptics,
-    TXSettingsContainerRowUSBProbe,
     TXSettingsContainerRowReset,
     TXSettingsContainerRowCount,
 };
@@ -284,11 +282,6 @@ typedef NS_ENUM(NSInteger, TXSettingsStatisticsRow) {
                 cell.selectionStyle = UITableViewCellSelectionStyleNone;
                 break;
             }
-            case TXSettingsContainerRowUSBProbe: {
-                cell.textLabel.text = @"USB probe";
-                cell.detailTextLabel.text = @"Logs to engine.log";
-                break;
-            }
             case TXSettingsContainerRowReset: {
                 cell.textLabel.text = @"Reset";
                 cell.textLabel.textColor = [UIColor systemRedColor];
@@ -380,10 +373,6 @@ typedef NS_ENUM(NSInteger, TXSettingsStatisticsRow) {
                 }];
                 break;
             }
-            case TXSettingsContainerRowUSBProbe:
-                [self rowHapticTap];
-                [TXUSBProbe runProbe];
-                break;
             case TXSettingsContainerRowReset:
                 [self rowHapticTap];
                 [self onResetGuestData];

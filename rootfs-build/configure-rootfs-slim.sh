@@ -80,7 +80,6 @@ apt_install_retry() {
       openssh-client tar gzip xz-utils file \
       locales tzdata kmod bash-completion ncurses-base \
       systemd-timesyncd fastfetch \
-      usbip usbutils adb fastboot \
       iptables; then
       return 0
     fi
@@ -98,7 +97,7 @@ echo "== install tools"
 apt_install_retry
 
 echo "== user termx (autologin on the console, passwordless sudo)"
-useradd -m -s /bin/bash -G sudo,plugdev,dialout termx || true
+useradd -m -s /bin/bash -G sudo termx || true
 echo 'termx:termx' | chpasswd
 mkdir -p /etc/sudoers.d
 echo 'termx ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/termx
@@ -261,74 +260,6 @@ EOF
 chmod 644 /etc/systemd/system/tx-vsock-bridge.service
 systemctl enable tx-vsock-bridge.service
 
-echo "== USB passthrough client: USB/IP attach loop"
-# The TermX app exports real USB devices plugged into the phone over
-# USB/IP; the guest kernel's virtual host controller (vhci, built in)
-# enumerates them as local USB devices, so adb, fastboot, lsusb,
-# storage and serial tools work on them unchanged. tx-usbip-attach
-# polls the app's export list and attaches every exported device;
-# when the app drops a device's connection (unplug, app exit), vhci
-# disconnects the virtual device itself, so no detach handling is
-# needed here. The app listens behind the slirp gateway address
-# 10.0.2.2:3240 (a guest forward in the runtime); /etc/default/tx-usbip
-# overrides the host for other transports.
-mkdir -p /etc/udev/rules.d
-cat > /etc/udev/rules.d/99-termx-usb.rules <<'EOF'
-# TermX USB passthrough: every passed-through USB device is openable by
-# the termx user (adb, fastboot, lsusb, libusb tools) through plugdev.
-SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", GROUP="plugdev", MODE="0660"
-EOF
-cat > /etc/default/tx-usbip <<'EOF'
-# Host the TermX app exports USB devices from (USB/IP, TCP 3240).
-TX_USBIP_HOST=10.0.2.2
-EOF
-cat > /usr/local/bin/tx-usbip-attach <<'EOF'
-#!/bin/bash
-# TermX USB passthrough client: attach every USB device the host app
-# exports over USB/IP so guest tools see it as a local USB device.
-set -u
-TX_USBIP_HOST=10.0.2.2
-[ -r /etc/default/tx-usbip ] && . /etc/default/tx-usbip
-# vhci is built into the TermX kernel; modprobe only covers kernels
-# that ship it as a module.
-modprobe vhci-hcd 2>/dev/null || true
-if [ ! -d /sys/devices/platform/vhci ]; then
-  echo "tx-usbip-attach: kernel has no USB/IP virtual host controller (CONFIG_USBIP_VHCI_HCD); USB passthrough unavailable" >&2
-  while [ ! -d /sys/devices/platform/vhci ]; do sleep 30; done
-fi
-while true; do
-  exported=$(usbip list -r "$TX_USBIP_HOST" 2>/dev/null | sed -n 's/^[[:space:]]*\([0-9][0-9]*-[0-9][0-9.]*\):.*/\1/p')
-  attached=$(usbip port 2>/dev/null | sed -n 's|.*usbip://[^/]*/\([0-9][0-9.-]*\).*|\1|p')
-  for busid in $exported; do
-    case " $attached " in
-      *" $busid "*) ;;
-      *) usbip attach -r "$TX_USBIP_HOST" -b "$busid" ;;
-    esac
-  done
-  sleep 2
-done
-EOF
-chmod 755 /usr/local/bin/tx-usbip-attach
-cat > /etc/systemd/system/tx-usbip-attach.service <<'EOF'
-[Unit]
-Description=TermX USB passthrough client (USB/IP attach loop)
-Documentation=https://github.com/spyboi-dev/termx
-After=network.target systemd-udevd.service
-
-[Service]
-Type=simple
-ExecStart=/usr/local/bin/tx-usbip-attach
-Restart=always
-RestartSec=2
-StandardOutput=journal
-StandardError=journal
-
-[Install]
-WantedBy=multi-user.target
-EOF
-chmod 644 /etc/systemd/system/tx-usbip-attach.service
-systemctl enable tx-usbip-attach.service
-
 echo "== console: hide kernel suspend/resume chatter"
 mkdir -p /etc/sysctl.d
 cat > /etc/sysctl.d/99-termx.conf <<'EOF'
@@ -454,8 +385,6 @@ echo "== config file permissions (644; sudoers stays 440)"
 chmod 644 /etc/hosts /etc/timezone \
   /etc/systemd/system/serial-getty@ttyS0.service.d/autologin.conf \
   /etc/systemd/system/tx-vsock-bridge.service \
-  /etc/systemd/system/tx-usbip-attach.service \
-  /etc/udev/rules.d/99-termx-usb.rules /etc/default/tx-usbip \
   /etc/systemd/network/10-eth0.network /etc/resolv.conf \
   /etc/tmpfiles.d/termx-resolv.conf \
   /etc/sysctl.d/99-termx.conf /etc/fstab /etc/motd \
@@ -463,7 +392,7 @@ chmod 644 /etc/hosts /etc/timezone \
   /home/termx/.config/fastfetch/config.jsonc
 
 echo "== verify the units parse"
-systemd-analyze verify default.target multi-user.target serial-getty@ttyS0.service systemd-networkd.service tx-vsock-bridge.service tx-usbip-attach.service || echo "systemd-analyze verify reported issues (see above)"
+systemd-analyze verify default.target multi-user.target serial-getty@ttyS0.service systemd-networkd.service tx-vsock-bridge.service || echo "systemd-analyze verify reported issues (see above)"
 
 echo "== versions"
 /usr/lib/systemd/systemd --version | head -1  # no /usr/bin/systemd in Debian
